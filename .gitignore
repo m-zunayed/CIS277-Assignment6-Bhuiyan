@@ -1,0 +1,7 @@
+room_directory
+room_directory.exe
+student_tests
+student_tests.exe
+*.o
+*.dSYM/
+.DS_Store
