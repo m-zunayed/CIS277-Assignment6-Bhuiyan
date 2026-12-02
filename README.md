@@ -77,6 +77,40 @@ Predicted entry count: 3
 
 The deletion should return true. Keys 10 and 24 should remain in bucket 3, and finding key 17 should return no value.
 
+## How to Compile
+
+Compile the room dictionary demonstration program:
+
+```bash
+g++ -std=c++23 -Wall -Wextra -pedantic main.cpp RoomDictionary.cpp -o room_directory
+```
+
+Compile the student tests:
+
+```bash
+g++ -std=c++23 -Wall -Wextra -pedantic -I. tests/student_tests.cpp RoomDictionary.cpp -o student_tests
+```
+
+## How to Run
+
+Run the room dictionary demonstration program:
+
+```bash
+./room_directory
+```
+
+Run the student tests:
+
+```bash
+./student_tests
+```
+
+Run the supplied public validator with:
+
+```bash
+python3 validate.py
+```
+
 ## Tests and Results
 
 I compiled both the demonstration program and the student tests using C++23 with `-Wall -Wextra -pedantic`. Both compiled without errors or warnings.
@@ -140,3 +174,103 @@ The student tests check the original classroom sequence, different bucket counts
 All 24 student checks passed.
 
 For my changed-input case, I used a dictionary with 5 buckets and inserted keys 1 and 6 with the same value, Office. Both keys have home bucket 1. I expected both entries to remain separate even though their values were the same. I then updated key 1 to Lab and expected key 6 to keep its original value. Both checks passed.
+
+### Public Validator
+
+I ran the supplied public validator with:
+
+`python3 validate.py`
+
+Result:
+
+```
+94/94 public checks passed
+```
+
+## Analysis Questions
+
+### 1. Which of the four classroom keys collide with 7 buckets? Show their hash calculations. Explain why that differs from inserting key 17 twice.
+
+The hash calculations are:
+
+- 10 % 7 = 3
+- 17 % 7 = 3
+- 11 % 7 = 4
+- 24 % 7 = 3
+
+Keys 10, 17, and 24 collide because they are different keys with the same home bucket. Separate chaining allows all three entries to remain in bucket 3. Inserting key 17 twice is different because the key already exists. Its value is replaced without adding another entry or changing the entry count.
+
+### 2. Explain how deleting 17 preserves 10 and 24 in your chaining implementation. Point to the relevant code.
+
+In `RoomDictionary.cpp`, the `erase` function selects the bucket using `indexFor(key)` and uses `std::erase_if` with the condition `entry.first == key`.
+
+When deleting key 17, only the entry with key 17 matches this condition. Keys 10 and 24 remain in bucket 3 because their keys do not match. The entry count decreases by one only when an entry is removed.
+
+### 3. For a separate table with 7 slots and linear probing, insert keys 10, 17, 11, and 24 in that order. Draw slots 0–6. Delete 17 using a tombstone. Trace the slot numbers checked while looking up 24 and explain why lookup continues through the tombstone.
+
+The insertion sequence is:
+
+- Key 10: Slot 3 is empty, so it is inserted at slot 3.
+- Key 17: Slot 3 is occupied, so it is inserted at slot 4.
+- Key 11: Slot 4 is occupied, so it is inserted at slot 5.
+- Key 24: Slots 3, 4, and 5 are occupied, so it is inserted at slot 6.
+
+After the four insertions:
+
+```
+Slot:  0      1      2      3    4    5    6
+Key:   Empty  Empty  Empty  10   17   11   24
+```
+
+After deleting key 17:
+
+```
+Slot:  0      1      2      3    4        5    6
+Key:   Empty  Empty  Empty  10   Deleted  11   24
+```
+
+Looking up key 24:
+
+```
+3 -> 4 (Deleted) -> 5 -> 6 (Found)
+```
+
+The lookup continues through slot 4 because a tombstone means that the slot was previously occupied. If slot 4 were marked as empty instead, the search would stop there and incorrectly report that key 24 was missing.
+
+### 4. Compute the load factor after the four original insertions using alpha = entries / buckets. State the expected cost of put/find/erase with a well-distributed hash and controlled load factor, and the worst case when keys all collide. Explain how that applies to this fixed-capacity table as more entries are added. Include time bounds for size and bucketCount and O(n + m) table space, with n entries and m buckets.
+
+The load factor after the four original insertions is:
+
+```
+alpha = n / m
+      = 4 / 7
+      = approximately 0.57
+```
+
+With a well-distributed hash, the expected number of entries searched in a bucket depends on the load factor. A bucket search takes expected O(1 + alpha) time. If the load factor is kept under control, `put`, `find`, and `erase` take expected O(1) time. For insertion, this is an amortized bound since the vector may sometimes need more space.
+
+In the worst case, all keys may end up in the same bucket. The program may then need to go through all n entries, making `put`, `find`, and `erase` take O(n) time.
+
+In my implementation, the number of buckets stays fixed. As more entries are added, the load factor increases and the chains can become longer. This means the operations can become slower as the dictionary grows.
+
+Both `size()` and `bucketCount()` take O(1) time because neither function needs to search through the entries.
+
+The table uses O(n + m) space because it stores n entries across m buckets. For these bounds, I am assuming that comparing keys and working with individual values take constant time.
+
+## AI Use
+
+I used ChatGPT after completing and saving my initial design plan. I mainly used it to review my work and double-check the assignment requirements.
+
+I wrote `RoomDictionary.cpp`, `main.cpp`, and `tests/student_tests.cpp` myself and used ChatGPT to review the code, check the dictionary logic, and verify the expected values, entry counts, and test results.
+
+One useful suggestion I used was improving the key 0 test in `tests/student_tests.cpp`. Instead of only checking whether the insertion returned true, I also checked whether the correct value could be retrieved and whether the entry count increased.
+
+For the dictionary implementation, I reused the separate chaining logic from the classroom demonstration in `CIS277-Dictionary-Demo.cpp`. I adapted the logic to support different bucket counts, the required return values, and a separate entry counter. I also kept the use of `std::erase_if` for deleting entries from a bucket.
+
+One design choice was to keep a separate entry counter so that `size()` could return the number of stored entries without going through every bucket. The counter changes only when a new key is inserted or an existing key is removed.
+
+One test that helped check this decision was updating key 17 from Tutoring to Math Center. The operation returned false, the stored value changed, and the entry count remained 4. Deleting key 17 reduced the count to 3, while attempting to delete it again left the count unchanged.
+
+I verified the project by compiling with the required warning flags, running the demonstration, running my student tests, and running the supplied public validator. All demonstration cases, 24 student checks, and 94 public checks passed.
+
+This assignment helped me better understand how separate chaining handles collisions and repeated keys. For example, when looking up key 31, the program checks bucket 3 but does not find a matching key, even though other entries are stored in that bucket. This helped me understand why the actual keys must be compared instead of just relying on their bucket positions. I also learned how longer chains can affect the performance of a hash table.
